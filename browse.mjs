@@ -1,6 +1,7 @@
 // Open the app's pages in Chrome at phone and desktop width and list what is broken.
 //   node browse.mjs <base-url> <rules.json> <out.json> [before.json]
 // With before.json: exit 1 if a problem is new, twice in a row.
+// 3D is drawn in software: GitHub's machines have no graphics card, and maps would look broken.
 import fs from "node:fs";
 import { chromium } from "playwright-core";
 
@@ -10,7 +11,7 @@ const origin = new URL(base).origin;
 const strip = (s) => String(s).replaceAll(origin, "").replace(/[?&]kz=\d+/g, "").replace(/\s+/g, " ").slice(0, 200);
 
 async function look() {
-  const found = new Set(), slow = [], browser = await chromium.launch({ channel: "chrome" });
+  const found = new Set(), slow = [], browser = await chromium.launch({ channel: "chrome", args: ["--use-angle=swiftshader", "--enable-unsafe-swiftshader"] });
   try {
     const jobs = [["phone", 375, 812], ["desktop", 1280, 800]].flatMap((size) => pages.map((path) => [path, ...size]));
     const worker = async () => { for (let job; (job = jobs.shift());) {
