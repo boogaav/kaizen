@@ -1,0 +1,175 @@
+name: Kaizen turn
+on:
+  workflow_call:
+    inputs:
+      live: { type: boolean, default: false, description: "false: rehearse, publish nothing" }
+      live_url: { type: string, required: true }
+      pace_minutes: { type: number, default: 60, description: "one turn per this many minutes" }
+      model: { type: string, default: opus }
+    secrets:
+      CLAUDE_CODE_OAUTH_TOKEN: { required: false }
+permissions: {}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    permissions: { contents: read, issues: read }
+    outputs:
+      turn: ${{ steps.claude.outputs.structured_output }}
+      changed: ${{ steps.patch.outputs.changed }}
+    steps:
+      - id: ready
+        env: { TOKEN: "${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}" }
+        run: |
+          [ -n "$TOKEN" ] && echo yes=true >> "$GITHUB_OUTPUT" || echo "::notice::Kaizen is waiting for the CLAUDE_CODE_OAUTH_TOKEN secret"
+      - if: steps.ready.outputs.yes
+        uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - if: steps.ready.outputs.yes
+        name: Look
+        env: { GH_TOKEN: "${{ github.token }}", LIVE: "${{ inputs.live_url }}" }
+        run: |
+          git clone -q --depth 1 https://github.com/boogaav/kaizen "$RUNNER_TEMP/kaizen"
+          (cd "$RUNNER_TEMP/kaizen" && npm install --silent --ignore-scripts)
+          mkdir LOOK && printf 'LOOK\n__pycache__\nnode_modules\n' >> .git/info/exclude
+          bash .kaizen/check.sh > LOOK/checks.txt 2>&1 && echo "ALL CHECKS PASS" >> LOOK/checks.txt || echo "CHECKS FAIL" >> LOOK/checks.txt
+          git checkout -q . && git clean -fdq
+          node "$RUNNER_TEMP/kaizen/browse.mjs" "$LIVE" .kaizen/rules.json LOOK/live.json
+          gh issue list -R "$GITHUB_REPOSITORY" --author "$GITHUB_REPOSITORY_OWNER" --json number,title,body > LOOK/issues.json
+          { echo 'prompt<<KAIZEN_END'; cat "$RUNNER_TEMP/kaizen/build.md"; echo KAIZEN_END; } >> "$GITHUB_ENV"
+      - if: steps.ready.outputs.yes
+        id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: ${{ env.prompt }}
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns 150
+            --allowedTools "Read,Edit,Write,Glob,Grep,Bash"
+            --disallowedTools "WebFetch,WebSearch"
+            --json-schema '{"type":"object","properties":{"action":{"enum":["change","rest"]},"title":{"type":"string"},"summary":{"type":"string"},"learning":{"type":"string"},"idea":{"type":"string"},"ask_owner":{"type":"string"}},"required":["action","title","summary","learning","idea","ask_owner"]}'
+      - if: steps.ready.outputs.yes
+        id: patch
+        env: { TURN: "${{ steps.claude.outputs.structured_output }}", BASE: "${{ github.sha }}" }
+        run: |
+          jq -e .action <<< "$TURN"
+          git add -A
+          git diff --cached --binary --no-renames "$BASE" > "$RUNNER_TEMP/change.patch"
+          [ "$(jq -r .action <<< "$TURN")" = change ] && [ -s "$RUNNER_TEMP/change.patch" ] && echo changed=true >> "$GITHUB_OUTPUT" || true
+      - if: steps.patch.outputs.changed
+        uses: actions/upload-artifact@v4
+        with: { name: change, path: "${{ runner.temp }}/change.patch", retention-days: 30 }
+
+  check:
+    needs: build
+    if: needs.build.outputs.changed
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    outputs:
+      why: ${{ steps.gate.outputs.why }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: change, path: "${{ runner.temp }}" }
+      - id: gate
+        run: |
+          k="$RUNNER_TEMP/kaizen" t="$RUNNER_TEMP"
+          git clone -q --depth 1 https://github.com/boogaav/kaizen "$k" && (cd "$k" && npm install --silent --ignore-scripts)
+          fail() { echo "why=$1" >> "$GITHUB_OUTPUT"; echo "$1"; exit 1; }
+          python3 -m http.server 8790 --bind 127.0.0.1 >/dev/null 2>&1 &
+          sleep 2
+          node "$k/browse.mjs" http://127.0.0.1:8790 .kaizen/rules.json "$t/before.json"
+          r=$(python3 "$k/gate.py" .kaizen/rules.json "$t/change.patch") || fail "$r"
+          bash .kaizen/check.sh > "$t/checks.txt" 2>&1 || { tail -40 "$t/checks.txt"; fail "the app's checks failed: $(tail -c 200 "$t/checks.txt" | tr '\n' ' ')"; }
+          r=$(node "$k/browse.mjs" http://127.0.0.1:8790 .kaizen/rules.json "$t/after.json" "$t/before.json") || fail "$(echo "$r" | tr '\n' ' ' | cut -c1-300)"
+
+  review:
+    needs: [build, check]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions: { contents: read }
+    outputs:
+      verdict: ${{ steps.claude.outputs.structured_output }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { persist-credentials: false }
+      - uses: actions/download-artifact@v4
+        with: { name: change, path: LOOK }
+      - run: |
+          echo LOOK >> .git/info/exclude
+          git clone -q --depth 1 https://github.com/boogaav/kaizen "$RUNNER_TEMP/kaizen"
+          python3 "$RUNNER_TEMP/kaizen/gate.py" .kaizen/rules.json LOOK/change.patch
+          { echo 'prompt<<KAIZEN_END'; cat "$RUNNER_TEMP/kaizen/review.md"; echo KAIZEN_END; } >> "$GITHUB_ENV"
+      - id: claude
+        uses: anthropics/claude-code-action@v1
+        with:
+          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          github_token: ${{ github.token }}
+          allowed_bots: github-actions
+          prompt: ${{ env.prompt }}
+          claude_args: |
+            --model ${{ inputs.model }}
+            --max-turns 60
+            --allowedTools "Read,Glob,Grep"
+            --disallowedTools "Bash,Edit,Write,WebFetch,WebSearch"
+            --json-schema '{"type":"object","properties":{"ship":{"type":"boolean"},"kind":{"enum":["fix","feature"]},"reason":{"type":"string"}},"required":["ship","kind","reason"]}'
+
+  ship:
+    needs: [build, check, review]
+    # a crash or a Claude limit gives no turn: nothing is logged and the backup timer tries again
+    if: ${{ !cancelled() && needs.build.outputs.turn && (needs.review.result == 'success' || needs.check.outputs.why || !needs.build.outputs.changed) }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 150
+    permissions: { contents: write, actions: write, pages: read, issues: write }
+    env:
+      GH_TOKEN: ${{ github.token }}
+      TURN: ${{ needs.build.outputs.turn }}
+      VERDICT: ${{ needs.review.outputs.verdict }}
+      WHY: ${{ needs.check.outputs.why }}
+      CHANGED: ${{ needs.build.outputs.changed }}
+      LIVE: ${{ inputs.live }}
+      LIVE_URL: ${{ inputs.live_url }}
+      PACE: ${{ inputs.pace_minutes }}
+      CALLER: ${{ github.workflow_ref }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+    steps:
+      - uses: actions/checkout@v6
+        with: { ref: "${{ github.ref_name }}", fetch-depth: 0 }
+      - if: needs.build.outputs.changed
+        uses: actions/download-artifact@v4
+        with: { name: change, path: "${{ runner.temp }}" }
+      - name: Ship, write down, go on
+        run: |
+          set -o pipefail
+          k="$RUNNER_TEMP/kaizen"
+          git clone -q --depth 1 https://github.com/boogaav/kaizen "$k" && (cd "$k" && npm install --silent --ignore-scripts)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          if [ -z "$CHANGED" ]; then result=rested
+          elif [ -n "$WHY" ]; then result="rejected by checks: $WHY"
+          elif [ "$(jq -r .ship <<< "$VERDICT")" != true ]; then result="rejected by reviewer: $(jq -r .reason <<< "$VERDICT")"
+          elif [ "$LIVE" != true ]; then result="would ship"
+          else
+            jq -rn --argjson t "$TURN" --argjson v "$VERDICT" --arg u "$RUN_URL" '"\($t.title)\n\n\($t.summary)\n\nKaizen \($v.kind). Reviewer: \($v.reason)\n\($u)"' > "$RUNNER_TEMP/message"
+            bash "$k/ship.sh" "$RUNNER_TEMP/change.patch" "$RUNNER_TEMP/message" "$LIVE_URL" | tee "$RUNNER_TEMP/out"
+            result=$(tail -1 "$RUNNER_TEMP/out")
+          fi
+          { echo "### $(jq -r .title <<< "$TURN")"; echo; echo "**$result**"; echo; jq -r '.summary, "", "Learned: " + .learning, "", "Idea: " + .idea' <<< "$TURN"; } >> "$GITHUB_STEP_SUMMARY"
+          if [ "$LIVE" != true ]; then echo "Rehearsal: nothing published"; exit; fi
+          next=$(python3 "$k/log.py" "$result")
+          git add .kaizen/LEARNINGS.md && git commit -qm "Kaizen: note what this turn learned"
+          for i in 1 2 3 4; do git pull -q --rebase && git push -q && break; [ $i = 4 ] && exit 1; sleep 5; done
+          ask=$(jq -r .ask_owner <<< "$TURN")
+          if [ -n "$ask" ]; then gh issue create -R "$GITHUB_REPOSITORY" --title "Kaizen asks: ${ask:0:80}" --body "$ask"; fi
+          if [ "$next" = rest ]; then echo "Resting until the backup timer"; exit; fi
+          started=$(date -d "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" --jq .run_started_at)" +%s)
+          wait=$(( started + PACE * 60 - $(date +%s) ))
+          if [ $wait -gt 0 ]; then sleep $wait; fi   # shortcut: waits on GitHub's computer, free for public repositories only
+          file=${CALLER%@*}
+          gh workflow run "${file##*/}" -R "$GITHUB_REPOSITORY" --ref "$GITHUB_REF_NAME" || echo "Switched off: not starting another turn"
