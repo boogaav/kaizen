@@ -1,0 +1,15 @@
+name: Test
+on: [push, pull_request]
+permissions: { contents: read }
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+      - run: npm install --silent --ignore-scripts && python3 test_kaizen.py
+      - name: CIV FM's own checks and pages, on a clean copy
+        run: |
+          git clone -q --depth 1 https://github.com/boogaav/civ-fm "$RUNNER_TEMP/app" && cd "$RUNNER_TEMP/app"
+          bash .kaizen/check.sh | tail -1
+          node "$GITHUB_WORKSPACE/browse.mjs" https://civ.fm .kaizen/rules.json /tmp/live.json && cat /tmp/live.json
