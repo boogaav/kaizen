@@ -17,7 +17,8 @@ Build it:
 - Find the cause and fix it there. Generated pages come from builder scripts: change the builder, then run it.
 - Follow the style of the code and design around it. Never invent facts, numbers, sources or claims.
 - Add a test when the change has logic that could break later. Never edit an existing test.
-- Run `bash .kaizen/check.sh` until it passes. Look at the page you changed.
+- Run `bash .kaizen/check.sh` until it passes.
+- Use the change as a visitor would before you finish: serve the folder with `python3 -m http.server`, open the page with playwright-core (installed in `$RUNNER_TEMP/kaizen/node_modules`, launch options as in `$RUNNER_TEMP/kaizen/browse.mjs`), click what you changed at phone width, and look at a screenshot saved in `LOOK/`. Stop the server afterwards.
 - Leave no stray files.
 
 Answer with:
