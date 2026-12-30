@@ -1,0 +1,6 @@
+{
+  "name": "kaizen",
+  "description": "Kaizen, the self-improvement loop",
+  "owner": { "name": "boogaav" },
+  "plugins": [{ "name": "kaizen", "source": "./", "description": "Recursive self-improvement (RSI) for any app" }]
+}

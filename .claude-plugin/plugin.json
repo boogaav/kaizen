@@ -1,0 +1,8 @@
+{
+  "name": "kaizen",
+  "version": "1.0.0",
+  "description": "Recursive self-improvement (RSI) for any app: it finds a problem or a missing feature, builds one small change, checks it, ships it, undoes it if the live site gets worse, learns, and goes again until you stop it.",
+  "author": { "name": "boogaav" },
+  "repository": "https://github.com/boogaav/kaizen",
+  "keywords": ["rsi", "self-improvement", "autonomous", "github-actions"]
+}

@@ -12,13 +12,17 @@ Look → pick one thing → build → check → review → ship → test the liv
 
 ## Add it to an app
 
-The app needs a GitHub repository whose main branch deploys by itself. It must be public: the wait between turns uses Actions minutes, which are free only there. The live check knows GitHub Pages; any other host gets a fixed three-minute wait.
+Install the plugin in Claude Code, once:
 
-1. Copy [CIV FM's `.kaizen/`](https://github.com/boogaav/civ-fm/tree/main/.kaizen) and rewrite `GOAL.md`, `check.sh` and `rules.json` for the app. Empty `LEARNINGS.md`.
-2. Copy [its `kaizen.yml`](https://github.com/boogaav/civ-fm/blob/main/.github/workflows/kaizen.yml) and change `live_url`.
-3. `bash connect.sh owner/repo` creates a Claude token and saves it to the repository (macOS).
-4. `gh workflow run kaizen.yml` rehearses one turn and publishes nothing. Read its summary.
-5. `gh variable set KAIZEN_LIVE --body true`, then run it again. It now goes on by itself.
+```bash
+claude plugin marketplace add boogaav/kaizen && claude plugin install kaizen@kaizen
+```
+
+Then open an app's folder in a new session and say **"add Kaizen to this app"**. Claude writes the goal, checks and off-limits list from the app itself, asks how much may go live without you, and runs a rehearsal first. You create the Claude token with one command.
+
+The app needs a GitHub repository whose main branch deploys by itself. It should be public: the wait between turns uses Actions minutes, which are free only there. The live check knows GitHub Pages; any other host gets a fixed three-minute wait.
+
+Afterwards, ask "how is Kaizen doing?", or tell it to stop, resume or slow down. The steps are in [SKILL.md](skills/kaizen/SKILL.md), if you would rather do it by hand.
 
 Stop: `gh workflow disable kaizen.yml`. A turn already running still finishes, unless you cancel it.
 
