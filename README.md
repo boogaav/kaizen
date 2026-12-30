@@ -16,7 +16,7 @@ The app needs a GitHub repository whose main branch deploys by itself. It must b
 
 1. Copy [CIV FM's `.kaizen/`](https://github.com/boogaav/civ-fm/tree/main/.kaizen) and rewrite `GOAL.md`, `check.sh` and `rules.json` for the app. Empty `LEARNINGS.md`.
 2. Copy [its `kaizen.yml`](https://github.com/boogaav/civ-fm/blob/main/.github/workflows/kaizen.yml) and change `live_url`.
-3. `claude setup-token`, then `gh secret set CLAUDE_CODE_OAUTH_TOKEN`.
+3. `bash connect.sh owner/repo` creates a Claude token and saves it to the repository (macOS).
 4. `gh workflow run kaizen.yml` rehearses one turn and publishes nothing. Read its summary.
 5. `gh variable set KAIZEN_LIVE --body true`, then run it again. It now goes on by itself.
 
