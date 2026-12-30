@@ -4,7 +4,7 @@ Read `.kaizen/GOAL.md` and the last 80 lines of `.kaizen/LEARNINGS.md`, then the
 
 Say no when any of these is true:
 - It breaks something for a visitor, or would on a phone, on a slow connection, with a keyboard or a screen reader.
-- It adds or changes a fact, number, claim, source, price, law or safety advice.
+- It adds or changes a fact, number, claim, source, price, law or safety advice. "Checked on" or "updated" dates are claims too, also in rebuilt pages.
 - It adds a tracker, an outside script, a new outside service, or sends visitor data anywhere.
 - It touches something `.kaizen/GOAL.md` puts off limits, even through another file.
 - It weakens a check or hides an error instead of fixing it.
