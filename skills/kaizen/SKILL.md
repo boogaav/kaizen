@@ -24,7 +24,7 @@ On a new branch from an up-to-date main, copy everything in `${CLAUDE_PLUGIN_ROO
 
 - `.github/workflows/kaizen.yml`: replace `LIVE_URL` with the live origin, such as `https://example.com`.
 - `.kaizen/GOAL.md`: replace every bracketed line.
-- `.kaizen/check.sh`: the app's real install, build and test commands. It runs on a clean Ubuntu machine and must fail when something is broken. If pages are generated and committed, rebuild them and fail when they differ from what is committed. It must not leave untracked files behind: Kaizen commits what it finds. If the app has no tests, write a small one for its main path.
+- `.kaizen/check.sh`: the app's real install, build and test commands. It runs on a clean Ubuntu machine and must fail when something is broken. If pages are generated and committed, run each builder through the template's `rebuilds` function, not `git diff`; otherwise delete that function. It must not leave untracked files behind: Kaizen commits what it finds. If the app has no tests, write a small one for its main path.
 - `.kaizen/rules.json` (`*` also matches across folders):
   - `pages`: 5 to 15 paths, one per kind of page. They must work without signing in.
   - `protected`: facts and data a visitor relies on, prices, legal and privacy pages, sign-in, payments, analytics, database migrations, deploy settings, and code that a push does not deploy. No test can tell that a fact is wrong, so list them all.
